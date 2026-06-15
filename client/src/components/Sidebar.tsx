@@ -4,7 +4,7 @@ import type { BaseItem } from '../types';
 import { api } from '../api';
 import {
   StickyIcon, LinkIcon, BoardIcon, ImageIcon, TextIcon, DocumentIcon,
-  SettingsIcon, CameraIcon, PdfIcon,
+  SettingsIcon, CameraIcon, PdfIcon, PenIcon,
 } from './icons';
 import Tooltip from './Tooltip';
 
@@ -20,6 +20,8 @@ interface Props {
   saving: 'idle' | 'saving' | 'saved' | 'error';
   isDrawMode?: boolean;
   onActivateMove?: () => void;
+  /** Toggle the freehand draw/paint mode (also surfaced on the bottom dock). */
+  onToggleDraw?: () => void;
 }
 
 const STICKY_COLORS = ['#FFF3C4', '#FFDEDE', '#D4F0DE', '#E0EDFF', '#F0E4FF'];
@@ -42,9 +44,10 @@ interface NavBtnProps {
   hint: string;
   dragData?: string;
   onClick: () => void;
+  active?: boolean;
 }
 
-function NavBtn({ Icon, label, hint, dragData, onClick }: NavBtnProps) {
+function NavBtn({ Icon, label, hint, dragData, onClick, active }: NavBtnProps) {
   const [hov, setHov] = useState(false);
   const [dragging, setDragging] = useState(false);
   const wasDragged = useRef(false);
@@ -80,7 +83,9 @@ function NavBtn({ Icon, label, hint, dragData, onClick }: NavBtnProps) {
         onMouseEnter={() => setHov(true)}
         onMouseLeave={() => setHov(false)}
         className={`w-14 flex flex-col items-center justify-center gap-[3px] py-[9px] rounded-[11px] border-0 transition-colors ${
-          dragging ? 'opacity-50 scale-95' : hov ? 'bg-ink/10 text-ink' : 'text-ink/50'
+          dragging ? 'opacity-50 scale-95'
+            : active ? 'bg-amber/15 text-amber'
+            : hov ? 'bg-ink/10 text-ink' : 'text-ink/50'
         }`}
         style={{ cursor: dragData ? 'grab' : 'pointer' }}
       >
@@ -91,7 +96,7 @@ function NavBtn({ Icon, label, hint, dragData, onClick }: NavBtnProps) {
   );
 }
 
-export default function Sidebar({ roomCode, onAdd, onRefresh, onOpenSettings, onOpenTutorial, onOpenCameraScan, isDrawMode, onActivateMove }: Props) {
+export default function Sidebar({ roomCode, onAdd, onRefresh, onOpenSettings, onOpenTutorial, onOpenCameraScan, isDrawMode, onActivateMove, onToggleDraw }: Props) {
   const fileRef = useRef<HTMLInputElement>(null);
   const pdfRef = useRef<HTMLInputElement>(null);
 
@@ -109,12 +114,19 @@ export default function Sidebar({ roomCode, onAdd, onRefresh, onOpenSettings, on
     return template(partial);
   }
 
-  const tools: { label: string; hint: string; Icon: ComponentType<{ size?: number }>; action: () => void; dragData?: string }[] = [
+  const tools: { label: string; hint: string; Icon: ComponentType<{ size?: number }>; action: () => void; dragData?: string; active?: boolean }[] = [
     {
       label: 'Scan',
       hint: 'Scan a whiteboard or notebook with AI',
       Icon: CameraIcon,
       action: openCameraScan,
+    },
+    {
+      label: 'Draw',
+      hint: 'Freehand draw / paint on the board',
+      Icon: PenIcon,
+      action: () => onToggleDraw?.(),
+      active: isDrawMode,
     },
     {
       label: 'Sticky',
@@ -236,8 +248,8 @@ export default function Sidebar({ roomCode, onAdd, onRefresh, onOpenSettings, on
 
       {/* Add tools */}
       <div className="flex flex-col gap-px py-2.5 border-b border-ink/10 w-full items-center">
-        {tools.map(({ label, hint, Icon, action, dragData }) => (
-          <NavBtn key={label} Icon={Icon} label={label} hint={hint} dragData={dragData} onClick={action} />
+        {tools.map(({ label, hint, Icon, action, dragData, active }) => (
+          <NavBtn key={label} Icon={Icon} label={label} hint={hint} dragData={dragData} onClick={action} active={active} />
         ))}
         <input
           ref={fileRef}

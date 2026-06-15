@@ -545,6 +545,7 @@ export default function BoardPage() {
         saving={saving}
         isDrawMode={!isMove && drawOpen}
         onActivateMove={activateMove}
+        onToggleDraw={toggleDraw}
       />
       {cameraScanOpen && (
         <CameraScanModal
