@@ -627,7 +627,7 @@ Return via the return_whiteboard_scan tool.`;
     if (!apiKey) {
       return res.status(503).json({ error: 'AI not configured — set OPENAI_API_KEY in your environment.' });
     }
-    const { imageDataUrl, prompt, referenceDataUrls, n } = req.body || {};
+    const { imageDataUrl, prompt, referenceDataUrls, n, transparent } = req.body || {};
     if (!prompt || typeof prompt !== 'string') return res.status(400).json({ error: 'missing prompt' });
     if (!imageDataUrl || typeof imageDataUrl !== 'string') return res.status(400).json({ error: 'missing imageDataUrl' });
 
@@ -664,6 +664,12 @@ Return via the return_whiteboard_scan tool.`;
       formData.append('prompt', prompt.trim().slice(0, 1000));
       formData.append('n', String(variantCount));
       formData.append('size', '1024x1024');
+      // Background removal: ask gpt-image-1 for a PNG with a real alpha
+      // channel so the cut-out subject drops onto the canvas transparently.
+      if (transparent) {
+        formData.append('background', 'transparent');
+        formData.append('output_format', 'png');
+      }
 
       const field = refs.length > 0 ? 'image[]' : 'image';
       const primaryBlob = new Blob([primary.buffer], { type: primary.mime || 'image/png' });

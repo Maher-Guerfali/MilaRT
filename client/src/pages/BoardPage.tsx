@@ -318,16 +318,20 @@ export default function BoardPage() {
         });
     });
   }
-  // Items are rendered in array order. Bringing forward = move toward end.
+  // Stacking is driven by each item's `z` (used as the CSS z-index), so to
+  // raise/lower an item above/below the others we have to change its z —
+  // swapping array order alone has no visible effect. "forward" pops the
+  // item above every other item; "backward" drops it below every other one.
   function moveLayer(id: string, dir: 'forward' | 'backward') {
     setItems((xs) => {
-      const idx = xs.findIndex((it) => it.id === id);
-      if (idx < 0) return xs;
-      const swapWith = dir === 'forward' ? idx + 1 : idx - 1;
-      if (swapWith < 0 || swapWith >= xs.length) return xs;
-      const next = xs.slice();
-      [next[idx], next[swapWith]] = [next[swapWith], next[idx]];
-      return next;
+      const target = xs.find((it) => it.id === id);
+      if (!target) return xs;
+      const others = xs.filter((it) => it.id !== id);
+      if (others.length === 0) return xs;
+      const zs = others.map((it) => it.z ?? 0);
+      const newZ = dir === 'forward' ? Math.max(...zs) + 1 : Math.min(...zs) - 1;
+      if ((target.z ?? 0) === newZ) return xs;
+      return xs.map((it) => (it.id === id ? { ...it, z: newZ } : it));
     });
   }
 

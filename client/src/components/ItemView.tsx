@@ -1021,8 +1021,9 @@ function ImageBox({
     setAiVariants([]);
   }
 
-  async function runAIEdit(variantCount = 1) {
-    if (!aiPrompt.trim() || aiLoading) return;
+  async function runAIEdit(variantCount = 1, opts?: { transparent?: boolean; prompt?: string }) {
+    const promptText = (opts?.prompt ?? aiPrompt).trim();
+    if (!promptText || aiLoading) return;
     setAiLoading(true);
     try {
       // 1. Render the (possibly extended) image + overlapping strokes onto a
@@ -1030,12 +1031,13 @@ function ImageBox({
       //    it can outpaint into them.
       const dataUrl = await captureItemWithStrokes(item, strokes, view);
       // 2. Send to server → OpenAI, with any attached reference photos and
-      //    requested variant count.
+      //    requested variant count. `transparent` asks for a cut-out PNG.
       const result = await api.aiImageEdit(
         dataUrl,
-        aiPrompt.trim(),
+        promptText,
         aiRefs.length > 0 ? aiRefs : undefined,
         variantCount,
+        opts?.transparent,
       );
       // 3a. Single result: commit straight away. 3b. Multi: open picker
       //     and hide the prompt panel so the variants get the whole image.
@@ -1264,6 +1266,34 @@ function ImageBox({
               </div>
             </div>
           )}
+          {/* Quick actions — one-tap presets that fill in a good prompt. */}
+          <div className="flex gap-1.5 flex-wrap">
+            <button
+              onClick={() => runAIEdit(1, {
+                transparent: true,
+                prompt:
+                  'Remove the background completely. Keep only the main subject/character, ' +
+                  'cleanly cut out with smooth anti-aliased edges. Output the subject on a ' +
+                  'fully transparent background — no backdrop, no shadow, no fill.',
+              })}
+              title="Remove background — keep only the subject on a transparent background"
+              className="flex items-center gap-1 px-2 py-1 rounded-full text-[11px] font-bold transition-colors"
+              style={{
+                background: 'rgba(217,116,53,0.12)',
+                color: '#D97435',
+                border: '1px solid rgba(217,116,53,0.45)',
+              }}
+            >
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <circle cx="6" cy="6" r="3" />
+                <circle cx="6" cy="18" r="3" />
+                <line x1="20" y1="4" x2="8.12" y2="15.88" />
+                <line x1="14.47" y1="14.48" x2="20" y2="20" />
+                <line x1="8.12" y1="8.12" x2="12" y2="12" />
+              </svg>
+              Remove background
+            </button>
+          </div>
           <div className="flex gap-1.5 items-center">
             <button
               onClick={() => refInputRef.current?.click()}

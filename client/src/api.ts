@@ -122,16 +122,18 @@ export const api = {
 
   /** Image-to-image edit: send a PNG data URL + prompt, get back edited image URL(s).
    *  - `referenceDataUrls` attaches extra photos that gpt-image-1 uses as visual refs.
-   *  - `n` (1-4) asks for multiple variants from the same prompt — returns all in `urls`. */
+   *  - `n` (1-4) asks for multiple variants from the same prompt — returns all in `urls`.
+   *  - `transparent` returns a PNG with a transparent background (e.g. cut-outs). */
   aiImageEdit: (
     imageDataUrl: string,
     prompt: string,
     referenceDataUrls?: string[],
     n?: number,
+    transparent?: boolean,
   ) =>
     req<{ url: string; urls: string[] }>('/api/ai/image-edit', {
       method: 'POST',
-      body: JSON.stringify({ imageDataUrl, prompt, referenceDataUrls, n }),
+      body: JSON.stringify({ imageDataUrl, prompt, referenceDataUrls, n, transparent }),
     }),
 
   /** Send the photo to gpt-image-1 to redraw it cleanly (white background,
