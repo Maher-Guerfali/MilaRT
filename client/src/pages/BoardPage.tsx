@@ -15,6 +15,7 @@ import CameraScanModal from '../components/CameraScanModal';
 import IdentityPromptModal from '../components/IdentityPromptModal';
 import StoragePanel from '../components/StoragePanel';
 import DocumentEditor from '../components/DocumentEditor';
+import SketchEditor from '../components/SketchEditor';
 import { useHistory } from '../hooks/useHistory';
 import { usePresence } from '../hooks/usePresence';
 import { loadIdentity, saveIdentity, type Identity } from '../lib/identity';
@@ -40,6 +41,7 @@ export default function BoardPage() {
   const [isMove, setIsMove] = useState(true);
   const [drawOpen, setDrawOpen] = useState(false);
   const [openDocumentId, setOpenDocumentId] = useState<string | null>(null);
+  const [openSketchId, setOpenSketchId] = useState<string | null>(null);
   const [drawTool, setDrawTool] = useState<DrawTool>('pencil');
   const [drawColor, setDrawColor] = useState('#1a1510');
   const [penSize, setPenSize] = useState<SizeKey>('md');
@@ -555,6 +557,7 @@ export default function BoardPage() {
           onRestoreFromStorageAt={restoreFromStorageAt}
           onMerge={mergeItems}
           onOpenDocument={setOpenDocumentId}
+          onOpenSketch={setOpenSketchId}
           peers={peers}
           onLocalCursorMove={sendCursor}
         />
@@ -602,6 +605,18 @@ export default function BoardPage() {
             item={doc}
             onUpdate={(patch) => updateItem(doc.id, patch)}
             onClose={() => setOpenDocumentId(null)}
+          />
+        );
+      })()}
+
+      {openSketchId && (() => {
+        const sketch = items.find((it) => it.id === openSketchId);
+        if (!sketch) return null;
+        return (
+          <SketchEditor
+            item={sketch}
+            onUpdate={(patch) => updateItem(sketch.id, patch)}
+            onClose={() => setOpenSketchId(null)}
           />
         );
       })()}
