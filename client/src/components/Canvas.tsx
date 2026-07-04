@@ -34,6 +34,7 @@ interface Props {
   onRestoreFromStorageAt?: (id: string, x: number, y: number) => void;
   onMerge?: (srcId: string, targetId: string) => void;
   onOpenDocument?: (id: string) => void;
+  onOpenSketch?: (id: string) => void;
   /** Remote peers' cursors (rendered as an overlay). */
   peers?: Peer[];
   /** Called with the local cursor's world coords. Internally throttled. */
@@ -73,7 +74,7 @@ const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(props, ref) {
     items, strokes, isMove, drawOpen, drawTool, drawColor, penSize, eraserSize, penOnly,
     onUpdate, onUpdateMany, onDelete, onDeleteMany, onAdd, onSetStrokes, onAddStroke, onMoveLayer, onEnterBoard,
     onExportBoardHere,
-    onSendToStorage, onRestoreFromStorageAt, onMerge, onOpenDocument,
+    onSendToStorage, onRestoreFromStorageAt, onMerge, onOpenDocument, onOpenSketch,
     peers, onLocalCursorMove,
   } = props;
 
@@ -591,6 +592,7 @@ const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(props, ref) {
             onSetMergeTarget={setMergeTargetId}
             onMerge={onMerge}
             onOpenDocument={onOpenDocument}
+            onOpenSketch={onOpenSketch}
           />
         ))}
       </div>

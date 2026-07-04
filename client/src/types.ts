@@ -1,4 +1,4 @@
-export type ItemType = 'sticky' | 'image' | 'link' | 'board' | 'document' | 'pdf';
+export type ItemType = 'sticky' | 'image' | 'link' | 'board' | 'document' | 'pdf' | 'sketch';
 
 export interface BaseItem {
   id: string;
@@ -31,6 +31,10 @@ export interface DocumentData {
   content: string;
 }
 export interface PdfData { url: string; name: string; }
+export interface SketchData {
+  // Rasterized PNG (data: URL or uploaded /uploads path) — empty until first save.
+  url: string;
+}
 
 export type StrokeTool = 'pen' | 'fountain' | 'pencil' | 'marker' | 'brush';
 
