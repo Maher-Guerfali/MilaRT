@@ -1,4 +1,4 @@
-export type ItemType = 'sticky' | 'image' | 'link' | 'board' | 'document';
+export type ItemType = 'sticky' | 'image' | 'link' | 'board' | 'document' | 'sketch';
 
 export interface BaseItem {
   id: string;
@@ -24,6 +24,10 @@ export interface DocumentData {
   title: string;
   // Sanitised HTML produced by the in-app editor (or imported from .docx).
   content: string;
+}
+export interface SketchData {
+  // Rasterized PNG (data: URL or uploaded /uploads path) — empty until first save.
+  url: string;
 }
 
 export type StrokeTool = 'pen' | 'fountain' | 'pencil' | 'marker' | 'brush';

@@ -4,7 +4,7 @@ import type { BaseItem } from '../types';
 import { api } from '../api';
 import {
   StickyIcon, LinkIcon, BoardIcon, ImageIcon, TextIcon, DocumentIcon,
-  SettingsIcon, CameraIcon,
+  SettingsIcon, CameraIcon, PenIcon,
 } from './icons';
 import Tooltip from './Tooltip';
 
@@ -181,6 +181,16 @@ export default function Sidebar({ roomCode, onAdd, onRefresh, onOpenSettings, on
       action: () => addItem(template({
         type: 'document', w: 168, h: 200,
         data: { title: 'Untitled', content: '' },
+      })),
+    },
+    {
+      label: 'Draw',
+      hint: 'Drag or tap to add a sketch you can draw on',
+      Icon: PenIcon,
+      dragData: JSON.stringify(template({ type: 'sketch', w: 198, h: 148, data: { url: '' } })),
+      action: () => addItem(template({
+        type: 'sketch', w: 198, h: 148,
+        data: { url: '' },
       })),
     },
   ];
