@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import type { BaseItem, StickyData, ImageData, LinkData, BoardRefData, DocumentData, PdfData, Stroke } from '../types';
+import type { BaseItem, StickyData, ImageData, LinkData, BoardRefData, DocumentData, PdfData, SketchData, Stroke } from '../types';
 import { api } from '../api';
-import { GripIcon, TrashIcon, BoardIcon, CameraIcon, LinkIcon, ImageIcon, DocumentIcon, PdfIcon, DownloadIcon } from './icons';
+import { GripIcon, TrashIcon, BoardIcon, CameraIcon, LinkIcon, ImageIcon, DocumentIcon, PdfIcon, DownloadIcon, PenIcon } from './icons';
 
 interface Props {
   item: BaseItem;
@@ -24,6 +24,7 @@ interface Props {
   onSetMergeTarget?: (id: string | null) => void;
   onMerge?: (srcId: string, targetId: string) => void;
   onOpenDocument?: (id: string) => void;
+  onOpenSketch?: (id: string) => void;
 }
 
 function youTubeId(raw: string): string | null {
@@ -46,7 +47,7 @@ export default function ItemView({
   item, selected, selectionIds, scale, interactive, strokes, view,
   isMergeTarget,
   onSelect, onUpdate, onMoveGroup, onDelete, onEnterBoard, onExportBoardHere, onMoveLayer,
-  onSendToStorage, onSetMergeTarget, onMerge, onOpenDocument,
+  onSendToStorage, onSetMergeTarget, onMerge, onOpenDocument, onOpenSketch,
 }: Props) {
   const mergeTargetIdRef = useRef<string | null>(null);
   // Drag-tracking. `wasSelected` records whether the item was already
@@ -288,6 +289,8 @@ export default function ItemView({
         setEditing(true);
       } else if (item.type === 'document' && onOpenDocument) {
         onOpenDocument(item.id);
+      } else if (item.type === 'sketch' && onOpenSketch) {
+        onOpenSketch(item.id);
       }
     }
   }
@@ -370,6 +373,9 @@ export default function ItemView({
       )}
       {item.type === 'pdf' && (
         <PdfBox item={item} selected={selected} />
+      )}
+      {item.type === 'sketch' && (
+        <SketchThumb item={item} selected={selected} onOpen={() => onOpenSketch?.(item.id)} />
       )}
 
       {/* Drag grip — fixed screen size even while the canvas is zoomed.
@@ -1934,6 +1940,55 @@ function PdfBox({ item, selected }: { item: BaseItem; selected: boolean }) {
         title={name}
         data-no-item-drag
       />
+    </div>
+  );
+}
+
+function SketchThumb({
+  item, selected, onOpen,
+}: { item: BaseItem; selected: boolean; onOpen: () => void }) {
+  const d = item.data as Partial<SketchData>;
+  const boxShadow = selected
+    ? '0 0 0 2.5px #D97435, 0 8px 28px rgba(26,21,16,0.13)'
+    : '0 2px 10px rgba(26,21,16,0.09)';
+
+  if (!d.url) {
+    return (
+      <div
+        className="w-full h-full rounded-2xl flex flex-col items-center justify-center gap-2 text-ink/50"
+        style={{
+          background: '#ffffff',
+          border: '2px dashed rgba(26,21,16,0.14)',
+          boxShadow: selected ? '0 0 0 2.5px #D97435' : 'none',
+        }}
+      >
+        <PenIcon size={22} />
+        <span className="text-[11px]">{selected ? 'Click again to draw' : 'Click to draw'}</span>
+      </div>
+    );
+  }
+
+  return (
+    <div className="w-full h-full relative">
+      <img
+        src={d.url}
+        alt=""
+        draggable={false}
+        className="w-full h-full object-cover rounded-2xl pointer-events-none"
+        style={{ boxShadow, background: '#fff' }}
+      />
+      {selected && (
+        <button
+          data-no-item-drag
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => { e.stopPropagation(); onOpen(); }}
+          title="Edit drawing"
+          className="absolute bottom-2 left-2 w-9 h-9 rounded-full flex items-center justify-center shadow-md"
+          style={{ background: 'rgba(253,250,245,0.95)', color: '#D97435', border: '1.5px solid rgba(217,116,53,0.35)' }}
+        >
+          <PenIcon size={16} />
+        </button>
+      )}
     </div>
   );
 }
