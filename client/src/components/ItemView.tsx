@@ -43,6 +43,16 @@ function youTubeId(raw: string): string | null {
   return null;
 }
 
+function isVideoFileUrl(raw: string): boolean {
+  const s = raw.trim();
+  if (!/^https?:\/\//i.test(s)) return false;
+  try {
+    const u = new URL(s);
+    return /\.(mp4|webm|ogv|ogg|mov|m4v)$/i.test(u.pathname);
+  } catch { /* ignore */ }
+  return false;
+}
+
 export default function ItemView({
   item, selected, selectionIds, scale, interactive, strokes, view,
   isMergeTarget,
@@ -1670,6 +1680,7 @@ function TextOrLink({
   const txt = (d.title || d.url || '').toString();
   const isUrl = /^https?:\/\/\S+$/i.test(txt.trim());
   const ytId = isUrl ? youTubeId(txt.trim()) : null;
+  const isVideoFile = isUrl && isVideoFileUrl(txt.trim());
   const baseFS = d.fontSize ?? 16;
   const fontSize = baseFS * liveTextScale;
 
@@ -1686,6 +1697,27 @@ function TextOrLink({
         onKeyDown={(e) => { if (e.key === 'Escape') (e.currentTarget as HTMLTextAreaElement).blur(); }}
         style={{ fontSize }}
       />
+    );
+  }
+
+  if (isVideoFile) {
+    return (
+      <div
+        className="w-full h-full rounded-2xl overflow-hidden"
+        style={{
+          boxShadow: selected ? '0 0 0 2.5px #D97435, 0 8px 28px rgba(26,21,16,0.13)' : '0 2px 10px rgba(26,21,16,0.09)',
+          background: '#000',
+        }}
+        data-no-item-drag
+      >
+        <video
+          src={txt.trim()}
+          className="w-full h-full block object-contain"
+          controls
+          playsInline
+          preload="metadata"
+        />
+      </div>
     );
   }
 

@@ -487,12 +487,14 @@ const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(props, ref) {
         const trimmed = text.trim();
         const isUrl = /^https?:\/\//i.test(trimmed);
         const isYouTube = isUrl && /(?:youtube\.com|youtu\.be)/i.test(trimmed);
+        const isVideoFile = isUrl && /\.(mp4|webm|ogv|ogg|mov|m4v)(?:[?#]|$)/i.test(trimmed);
+        const isEmbed = isYouTube || isVideoFile;
         onAdd({
           id: nanoid(10),
           type: isUrl ? 'link' : 'sticky',
           x: pos.x - 99, y: pos.y - 33,
-          w: isYouTube ? 320 : isUrl ? 218 : 198,
-          h: isYouTube ? 200 : isUrl ? 44 : 164,
+          w: isEmbed ? 320 : isUrl ? 218 : 198,
+          h: isEmbed ? 200 : isUrl ? 44 : 164,
           z: 0,
           data: isUrl ? { url: trimmed, title: trimmed } : { text, color: '#FFF3C4' },
         });
