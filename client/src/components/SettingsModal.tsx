@@ -1,8 +1,12 @@
 import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import type { BaseItem, Stroke, BoardExportV2, RoomExportV2, BoardSnapshot } from '../types';
+import JSZip from 'jszip';
+import type {
+  BaseItem, Stroke, BoardExportV2, RoomExportV2, BoardSnapshot,
+  StickyData, LinkData, DocumentData, ImageData, SketchData, BoardRefData, PdfData,
+} from '../types';
 import { api } from '../api';
-import { CloseIcon, DownloadIcon, UploadIcon, LogoutIcon } from './icons';
+import { CloseIcon, DownloadIcon, ArchiveIcon, UploadIcon, LogoutIcon } from './icons';
 
 // ── image-embedding helpers (module-level, no React deps) ─────────────
 
@@ -103,6 +107,44 @@ function downloadJson(payload: unknown, baseName: string) {
   a.click();
   document.body.removeChild(a);
   URL.revokeObjectURL(url);
+}
+
+// ── ZIP-export helpers (module-level, no React deps) ──────────────────
+
+/** Filesystem-safe slug for file/folder names inside the archive. */
+function safeName(s: string, fallback = 'untitled'): string {
+  const cleaned = (s || '').replace(/[^a-z0-9-_ ]+/gi, '').trim().replace(/\s+/g, '-').slice(0, 60);
+  return cleaned || fallback;
+}
+
+function escapeHtml(s: string): string {
+  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+/** Best-effort file extension for a fetched image. */
+function extFromBlob(blob: Blob, url: string): string {
+  const m = /\.([a-z0-9]{3,4})(?:[?#]|$)/i.exec(url);
+  if (m && !url.startsWith('data:')) return m[1].toLowerCase();
+  const t = blob.type;
+  if (t.includes('png')) return 'png';
+  if (t.includes('jpeg') || t.includes('jpg')) return 'jpg';
+  if (t.includes('webp')) return 'webp';
+  if (t.includes('gif')) return 'gif';
+  if (t.includes('svg')) return 'svg';
+  return 'png';
+}
+
+/** Turn the in-app document HTML into readable plain text for notes.md. */
+function htmlToText(html: string): string {
+  return (html || '')
+    .replace(/<style[\s\S]*?<\/style>/gi, '')
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<li[^>]*>/gi, '- ')
+    .replace(/<\/(p|div|h[1-6]|li|tr)>/gi, '\n')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
 }
 
 // ── component ─────────────────────────────────────────────────────────
@@ -207,6 +249,177 @@ export default function SettingsModal({
       setMsg({
         kind: 'ok',
         text: `Room exported — ${roomData.boards.length} board${roomData.boards.length !== 1 ? 's' : ''}, ${totalImages} image${totalImages !== 1 ? 's' : ''} embedded.`,
+      });
+    } catch (err) {
+      setMsg({ kind: 'err', text: (err as Error).message });
+    } finally {
+      setBusy(false);
+      setProgress(null);
+      setOpLabel('');
+    }
+  }
+
+  // ── Export: current board as a ZIP (real files: photos + text + notes) ─
+  async function handleExportZip() {
+    setBusy(true);
+    setMsg(null);
+    setOpLabel('Bundling board…');
+
+    // Everything that needs a network fetch (photos, sketches, PDFs, board thumbnails).
+    const media = items.filter(
+      it => it.type === 'image'
+        || it.type === 'sketch'
+        || it.type === 'pdf'
+        || (it.type === 'board' && !!(it.data as unknown as BoardRefData).imageUrl),
+    );
+    setProgress({ done: 0, total: media.length });
+
+    try {
+      const zip = new JSZip();
+      const folderName = safeName(boardName, 'board');
+      const root = zip.folder(folderName)!;
+
+      const stickies = items.filter(it => it.type === 'sticky');
+      const links = items.filter(it => it.type === 'link');
+      const docs = items.filter(it => it.type === 'document');
+      const pdfs = items.filter(it => it.type === 'pdf');
+      const subBoards = items.filter(it => it.type === 'board');
+
+      // 1. Human-readable notes.md (all text on the board).
+      const lines: string[] = [`# ${boardName}`, '', `Exported ${new Date().toLocaleString()}`, ''];
+      if (stickies.length) {
+        lines.push('## Notes', '');
+        stickies.forEach((it, i) => {
+          const text = ((it.data as unknown as StickyData).text || '').trim() || '(empty note)';
+          lines.push(`${i + 1}. ${text.replace(/\n/g, '\n   ')}`, '');
+        });
+      }
+      if (links.length) {
+        lines.push('## Links', '');
+        links.forEach((it) => {
+          const d = it.data as unknown as LinkData;
+          lines.push(`- [${d.title || d.url}](${d.url})`);
+        });
+        lines.push('');
+      }
+      if (pdfs.length) {
+        lines.push('## Attachments (PDF)', '');
+        pdfs.forEach((it) => lines.push(`- ${(it.data as unknown as PdfData).name || 'document.pdf'}  →  pdfs/`));
+        lines.push('');
+      }
+      if (subBoards.length) {
+        lines.push('## Sub-boards', '');
+        subBoards.forEach((it) => lines.push(`- ${(it.data as unknown as BoardRefData).name || 'Untitled board'}`));
+        lines.push('');
+      }
+
+      // 2. Documents → standalone .html files (+ their text into notes.md).
+      if (docs.length) {
+        const docFolder = root.folder('documents')!;
+        lines.push('## Documents', '');
+        docs.forEach((it, i) => {
+          const d = it.data as unknown as DocumentData;
+          const title = (d.title || '').trim() || `document-${i + 1}`;
+          const fname = `${String(i + 1).padStart(2, '0')}-${safeName(title, 'document')}.html`;
+          docFolder.file(
+            fname,
+            `<!doctype html>\n<meta charset="utf-8">\n<title>${escapeHtml(title)}</title>\n${d.content || ''}\n`,
+          );
+          lines.push(`### ${title}`, '', htmlToText(d.content || '') || '(empty document)', '');
+        });
+      }
+
+      // 3. Photos / sketches / thumbnails → images/ ; PDFs → pdfs/ (real files).
+      const imgFolder = root.folder('images')!;
+      let pdfFolder: JSZip | null = null;
+      let done = 0;
+      let saved = 0;
+      let savedPdfs = 0;
+      let failed = 0;
+      let idx = 0;
+      for (const it of media) {
+        idx++;
+        const url =
+          it.type === 'image' ? (it.data as unknown as ImageData).url
+          : it.type === 'sketch' ? (it.data as unknown as SketchData).url
+          : it.type === 'pdf' ? (it.data as unknown as PdfData).url
+          : (it.data as unknown as BoardRefData).imageUrl || '';
+        if (url) {
+          try {
+            const resp = await fetch(url);
+            if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+            const blob = await resp.blob();
+            if (it.type === 'pdf') {
+              pdfFolder = pdfFolder || root.folder('pdfs')!;
+              const rawName = (it.data as unknown as PdfData).name || 'document';
+              const base = safeName(rawName.replace(/\.pdf$/i, ''), 'document');
+              pdfFolder.file(`${String(idx).padStart(2, '0')}-${base}.pdf`, blob);
+              savedPdfs++;
+            } else {
+              const kind = it.type === 'sketch' ? 'sketch' : it.type === 'board' ? 'subboard' : 'photo';
+              imgFolder.file(
+                `${String(idx).padStart(2, '0')}-${kind}-${it.id.slice(0, 6)}.${extFromBlob(blob, url)}`,
+                blob,
+              );
+              saved++;
+            }
+          } catch {
+            failed++;
+          }
+        }
+        done++;
+        setProgress({ done, total: media.length });
+      }
+
+      // 4. Machine-readable snapshot (re-importable via Import from JSON).
+      const snapshot: BoardExportV2 = {
+        $schema: 'milart/v2',
+        version: 2,
+        type: 'milart-board',
+        exportedAt: new Date().toISOString(),
+        name: boardName,
+        items,
+        strokes,
+      };
+      root.file('board.json', JSON.stringify(snapshot, null, 2));
+      root.file('notes.md', lines.join('\n'));
+      root.file(
+        'README.txt',
+        [
+          'MilaRT board export',
+          '===================',
+          '',
+          `Board:    ${boardName}`,
+          `Exported: ${new Date().toLocaleString()}`,
+          '',
+          'Contents:',
+          '  notes.md     All text — notes, links, documents',
+          `  images/      ${saved} photo / sketch file(s)`,
+          `  documents/   ${docs.length} document(s) as HTML`,
+          `  pdfs/        ${savedPdfs} PDF attachment(s)`,
+          '  board.json   Full snapshot — re-import via Settings > Import from JSON',
+          '',
+        ].join('\n'),
+      );
+
+      setOpLabel('Compressing…');
+      setProgress(null);
+      const blob = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE' });
+
+      const dlUrl = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = dlUrl;
+      a.download = `${folderName}-${Date.now()}.zip`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(dlUrl);
+
+      const note = failed > 0 ? ` (${failed} file${failed !== 1 ? 's' : ''} could not be fetched)` : '';
+      const pdfPart = savedPdfs > 0 ? `, ${savedPdfs} PDF${savedPdfs !== 1 ? 's' : ''}` : '';
+      setMsg({
+        kind: 'ok',
+        text: `Saved ZIP — ${saved} image${saved !== 1 ? 's' : ''}, ${stickies.length} note${stickies.length !== 1 ? 's' : ''}, ${docs.length} document${docs.length !== 1 ? 's' : ''}${pdfPart}${note}.`,
       });
     } catch (err) {
       setMsg({ kind: 'err', text: (err as Error).message });
@@ -361,6 +574,14 @@ export default function SettingsModal({
               >
                 <DownloadIcon size={16} />
                 <span>Export full room  <span className="text-ink/40">(all boards + images)</span></span>
+              </button>
+              <button
+                onClick={handleExportZip}
+                disabled={busy}
+                className="flex items-center gap-2 w-full text-left rounded-md px-3 py-2 text-sm border border-ink/20 hover:bg-ink hover:text-paper disabled:opacity-50"
+              >
+                <ArchiveIcon size={16} />
+                <span>Save board as ZIP  <span className="text-ink/40">(photos + text + notes as files)</span></span>
               </button>
 
               {/* Import */}

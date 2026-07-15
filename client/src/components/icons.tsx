@@ -163,6 +163,15 @@ export const DownloadIcon = wrap(
   </>
 );
 
+export const ArchiveIcon = wrap(
+  <>
+    <path d="M3 7h18" />
+    <path d="M5 7v12a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V7" />
+    <path d="M4 7 6 4h12l2 3" />
+    <path d="M10 12h4" />
+  </>
+);
+
 export const UploadIcon = wrap(
   <>
     <path d="M12 20V8" />
