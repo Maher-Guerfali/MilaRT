@@ -207,7 +207,15 @@ export default function BoardPage() {
   }
   function addItemAtCenter(template: Omit<BaseItem, 'x' | 'y'>) {
     const c = canvasRef.current?.getCenter() ?? { x: 0, y: 0 };
-    addItem({ ...template, x: c.x - template.w / 2, y: c.y - template.h / 2 } as BaseItem);
+    // Sidebar templates carry a design-time size meant to look right at
+    // 100% zoom. Divide by the current scale so images/videos land at a
+    // consistent on-screen size instead of shrinking to a speck when
+    // zoomed out or ballooning when zoomed in.
+    const scale = canvasRef.current?.getScale() ?? 1;
+    const scaleSize = template.type === 'image' || template.type === 'video';
+    const w = scaleSize ? template.w / scale : template.w;
+    const h = scaleSize ? template.h / scale : template.h;
+    addItem({ ...template, x: c.x - w / 2, y: c.y - h / 2, w, h } as BaseItem);
   }
   // Use functional setState so rapid successive strokes don't overwrite each other
   function addStroke(s: import('../types').Stroke) {

@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import type { BaseItem, ImageData, LinkData } from '../types';
-import { LinkIcon, TrashIcon } from './icons';
+import { LinkIcon, VideoIcon, TrashIcon } from './icons';
 
 interface Props {
   items: BaseItem[];
@@ -126,8 +126,10 @@ function StorageCard({
   onDelete: () => void;
 }) {
   const isImage = item.type === 'image';
+  const isVideo = item.type === 'video';
   const imgUrl = isImage ? (item.data as Partial<ImageData>).url : null;
-  const link = !isImage ? (item.data as Partial<LinkData>) : null;
+  const videoUrl = isVideo ? (item.data as Partial<ImageData>).url : null;
+  const link = !isImage && !isVideo ? (item.data as Partial<LinkData>) : null;
   const linkText = link?.title || link?.url || 'Untitled';
 
   return (
@@ -137,7 +139,7 @@ function StorageCard({
       onClick={onRestore}
       title="Click to restore to canvas — or drag onto the canvas"
       className="group relative rounded-lg overflow-hidden bg-white ring-1 ring-ink/10 hover:ring-amber/60 hover:shadow-md transition-all cursor-grab active:cursor-grabbing"
-      style={{ aspectRatio: isImage ? '1' : 'auto' }}
+      style={{ aspectRatio: isImage || isVideo ? '1' : 'auto' }}
     >
       {isImage && imgUrl && (
         <img
@@ -147,7 +149,20 @@ function StorageCard({
           className="w-full h-full object-cover pointer-events-none"
         />
       )}
-      {!isImage && (
+      {isVideo && videoUrl && (
+        <>
+          <video
+            src={videoUrl}
+            muted
+            preload="metadata"
+            className="w-full h-full object-cover pointer-events-none bg-black"
+          />
+          <span className="absolute bottom-1 left-1 w-5 h-5 rounded-full bg-ink/70 text-paper flex items-center justify-center pointer-events-none">
+            <VideoIcon size={11} />
+          </span>
+        </>
+      )}
+      {!isImage && !isVideo && (
         <div className="w-full p-2 flex items-start gap-1.5 text-[10.5px] text-ink leading-snug min-h-[52px]">
           <LinkIcon size={11} />
           <span className="line-clamp-3 break-all">{linkText}</span>

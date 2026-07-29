@@ -46,6 +46,9 @@ export interface CanvasHandle {
   /** World-space size of the visible viewport — used to size pasted/scanned
    *  content to roughly fit on screen instead of a fixed world-px constant. */
   getViewportWorld: () => { centerX: number; centerY: number; worldW: number; worldH: number };
+  /** Current zoom factor — used to size freshly-added items (e.g. images)
+   *  so they land at a consistent on-screen size regardless of zoom. */
+  getScale: () => number;
   /** Smoothly animate the camera so the given items fit (~70% default) the
    *  viewport. Used by the F shortcut and the per-item focus button. */
   focusOnIds: (ids: string[], opts?: { fit?: number; duration?: number }) => void;
@@ -192,6 +195,7 @@ const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(props, ref) {
   useImperativeHandle(ref, () => ({
     getCenter: centerOfView,
     getViewportWorld: viewportWorld,
+    getScale: () => viewRef.current.scale,
     focusOnIds,
   }));
 
@@ -382,14 +386,38 @@ const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(props, ref) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  function placeImageNow(url: string, cx: number, cy: number, defaultW = 218, defaultH = 148) {
+  // Ctrl/Cmd+wheel (and trackpad pinch, which browsers report as ctrl+wheel)
+  // anywhere OUTSIDE the canvas — over the sidebar or top bar — would
+  // otherwise trigger the browser's own page-zoom, visually scaling those
+  // panels. The listener above already owns zooming *inside* the canvas, so
+  // here we only need to swallow the event when it started elsewhere.
+  useEffect(() => {
+    function onWindowWheel(e: WheelEvent) {
+      if (!(e.ctrlKey || e.metaKey)) return;
+      if (wrapRef.current?.contains(e.target as Node)) return;
+      e.preventDefault();
+    }
+    window.addEventListener('wheel', onWindowWheel, { passive: false });
+    return () => window.removeEventListener('wheel', onWindowWheel);
+  }, []);
+
+  // Base on-screen (CSS px) size for freshly-placed media, independent of
+  // zoom — divided by the current scale so the item lands at a consistent
+  // visual size on screen whether the canvas is zoomed in or out.
+  const IMAGE_SCREEN_SIZE: [number, number] = [218, 148];
+  const VIDEO_SCREEN_SIZE: [number, number] = [320, 180];
+
+  function placeMediaNow(type: 'image' | 'video', url: string, cx: number, cy: number) {
+    const [screenW, screenH] = type === 'video' ? VIDEO_SCREEN_SIZE : IMAGE_SCREEN_SIZE;
+    const w = screenW / view.scale;
+    const h = screenH / view.scale;
     onAdd({
       id: nanoid(10),
-      type: 'image',
-      x: cx - defaultW / 2,
-      y: cy - defaultH / 2,
-      w: defaultW,
-      h: defaultH,
+      type,
+      x: cx - w / 2,
+      y: cy - h / 2,
+      w,
+      h,
       z: 0,
       data: { url },
     });
@@ -416,27 +444,37 @@ const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(props, ref) {
       try {
         const template = JSON.parse(itemJson) as Omit<BaseItem, 'x' | 'y'>;
         const pos = toWorld(e.clientX, e.clientY);
+        // Image/video placeholders carry a design-time size meant for 100%
+        // zoom — rescale so they land at a consistent on-screen size.
+        const scaleSize = template.type === 'image' || template.type === 'video';
+        const w = scaleSize ? template.w / view.scale : template.w;
+        const h = scaleSize ? template.h / view.scale : template.h;
         onAdd({
           ...template,
-          x: pos.x - template.w / 2,
-          y: pos.y - template.h / 2,
+          x: pos.x - w / 2,
+          y: pos.y - h / 2,
+          w,
+          h,
           z: 0,
         } as BaseItem);
       } catch { /* ignore bad data */ }
       return;
     }
 
-    const files = Array.from(e.dataTransfer.files).filter((f) => f.type.startsWith('image/'));
+    const files = Array.from(e.dataTransfer.files).filter(
+      (f) => f.type.startsWith('image/') || f.type.startsWith('video/'),
+    );
     if (!files.length) return;
     const start = toWorld(e.clientX, e.clientY);
     let off = 0;
     for (const file of files) {
+      const isVideo = file.type.startsWith('video/');
       try {
         const { url } = await api.uploadImage(file);
-        placeImageNow(url, start.x + off, start.y + off);
+        placeMediaNow(isVideo ? 'video' : 'image', url, start.x + off, start.y + off);
         off += 30;
       } catch (err) {
-        alert('Image upload failed: ' + (err as Error).message);
+        alert(`${isVideo ? 'Video' : 'Image'} upload failed: ` + (err as Error).message);
       }
     }
   }
@@ -447,17 +485,20 @@ const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(props, ref) {
       if (tag === 'INPUT' || tag === 'TEXTAREA' || (e.target as HTMLElement | null)?.isContentEditable) return;
       const cd = e.clipboardData;
       if (!cd) return;
-      const imgItem = Array.from(cd.items).find((it) => it.type.startsWith('image/'));
-      if (imgItem) {
+      const mediaItem = Array.from(cd.items).find(
+        (it) => it.type.startsWith('image/') || it.type.startsWith('video/'),
+      );
+      if (mediaItem) {
         e.preventDefault();
-        const file = imgItem.getAsFile();
+        const file = mediaItem.getAsFile();
         if (!file) return;
+        const isVideo = mediaItem.type.startsWith('video/');
         try {
           const { url } = await api.uploadImage(file);
           const pos = centerOfView();
-          placeImageNow(url, pos.x, pos.y);
+          placeMediaNow(isVideo ? 'video' : 'image', url, pos.x, pos.y);
         } catch (err) {
-          alert('Image upload failed: ' + (err as Error).message);
+          alert(`${isVideo ? 'Video' : 'Image'} upload failed: ` + (err as Error).message);
         }
         return;
       }

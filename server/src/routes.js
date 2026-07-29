@@ -90,9 +90,11 @@ export function makeRoutes({ uploadDir }) {
   // ship it to Supabase or write it to disk.
   const upload = multer({
     storage: multer.memoryStorage(),
-    limits: { fileSize: 5 * 1024 * 1024 }, // 5MB
+    limits: { fileSize: 80 * 1024 * 1024 }, // 80MB — accommodates short mp4 clips
     fileFilter: (_req, file, cb) => {
-      if (!file.mimetype.startsWith('image/')) return cb(new Error('Only images allowed'));
+      if (!file.mimetype.startsWith('image/') && !file.mimetype.startsWith('video/')) {
+        return cb(new Error('Only images or videos allowed'));
+      }
       cb(null, true);
     },
   });

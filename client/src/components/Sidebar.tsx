@@ -152,12 +152,13 @@ export default function Sidebar({ roomCode, onAdd, onRefresh, onOpenSettings, on
     },
     {
       label: 'Image',
-      hint: 'Tap to upload or drag a placeholder',
+      hint: 'Tap to upload an image/video or drag a placeholder',
       Icon: ImageIcon,
       // Drag: drop an empty image placeholder where the cursor is.
       dragData: JSON.stringify(template({ type: 'image', w: 218, h: 148, data: { url: '' } })),
       // Tap: open the file picker — selected file is uploaded and added to
-      // the canvas centre via onFile below.
+      // the canvas centre via onFile below. Accepts video too, so mp4s can
+      // be embedded the same way as images.
       action: () => fileRef.current?.click(),
     },
     {
@@ -199,11 +200,16 @@ export default function Sidebar({ roomCode, onAdd, onRefresh, onOpenSettings, on
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
+    const isVideo = file.type.startsWith('video/');
     try {
       const { url } = await api.uploadImage(file);
-      onAdd(template({ type: 'image', w: 218, h: 148, data: { url } }));
+      if (isVideo) {
+        onAdd(template({ type: 'video', w: 320, h: 180, data: { url } }));
+      } else {
+        onAdd(template({ type: 'image', w: 218, h: 148, data: { url } }));
+      }
     } catch (err) {
-      alert('Image upload failed: ' + (err as Error).message);
+      alert(`${isVideo ? 'Video' : 'Image'} upload failed: ` + (err as Error).message);
     }
   }
 
@@ -232,7 +238,7 @@ export default function Sidebar({ roomCode, onAdd, onRefresh, onOpenSettings, on
         <input
           ref={fileRef}
           type="file"
-          accept="image/*"
+          accept="image/*,video/*"
           className="hidden"
           onChange={onFile}
         />

@@ -98,6 +98,13 @@ export const PenIcon = wrap(
   </>
 );
 
+export const VideoIcon = wrap(
+  <>
+    <rect x="2.5" y="5.5" width="14" height="13" rx="2" />
+    <path d="m16.5 10 5-3.2v10.4l-5-3.2z" />
+  </>
+);
+
 export const HandIcon = wrap(
   <>
     <path d="M7 11V6a1.5 1.5 0 0 1 3 0v5" />

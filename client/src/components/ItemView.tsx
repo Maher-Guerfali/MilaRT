@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import type { BaseItem, StickyData, ImageData, LinkData, BoardRefData, DocumentData, SketchData, Stroke } from '../types';
+import type { BaseItem, StickyData, ImageData, VideoData, LinkData, BoardRefData, DocumentData, SketchData, Stroke } from '../types';
 import { api } from '../api';
-import { GripIcon, TrashIcon, BoardIcon, CameraIcon, LinkIcon, ImageIcon, DocumentIcon, PenIcon } from './icons';
+import { GripIcon, TrashIcon, BoardIcon, CameraIcon, LinkIcon, ImageIcon, VideoIcon, DocumentIcon, PenIcon } from './icons';
 
 interface Props {
   item: BaseItem;
@@ -225,7 +225,7 @@ export default function ItemView({
     // send the item there instead of committing the move.
     let droppedToStorage = false;
     if (d.mode === 'move' && d.moved && onSendToStorage &&
-        (item.type === 'image' || item.type === 'link')) {
+        (item.type === 'image' || item.type === 'link' || item.type === 'video')) {
       const el = document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null;
       if (el?.closest('[data-storage-drop="true"]')) {
         onSendToStorage(item.id);
@@ -343,7 +343,7 @@ export default function ItemView({
       onPointerUp={endDrag}
       onPointerCancel={endDrag}
       onContextMenu={(e) => {
-        if (item.type === 'image') {
+        if (item.type === 'image' || item.type === 'video') {
           const url = (item.data as Partial<ImageData>).url;
           if (!url) return;
         } else if (item.type === 'board') {
@@ -363,6 +363,9 @@ export default function ItemView({
       )}
       {item.type === 'image' && (
         <ImageBox item={item} selected={selected} strokes={strokes} view={view} liveFrame={liveFrame} onUpdate={onUpdate} />
+      )}
+      {item.type === 'video' && (
+        <VideoBox item={item} selected={selected} />
       )}
       {item.type === 'link' && (
         <TextOrLink item={item} selected={selected} editing={editing} liveTextScale={liveTextScale} onDoneEditing={() => setEditing(false)} onUpdate={onUpdate} />
@@ -397,7 +400,7 @@ export default function ItemView({
           style={fixedControl('100%', '0%')}
         >
           <TextFormatButtons item={item} onUpdate={onUpdate} />
-          {item.type === 'image' && onMoveLayer && (
+          {(item.type === 'image' || item.type === 'video') && onMoveLayer && (
             <>
               <button
                 onPointerDown={(e) => e.stopPropagation()}
@@ -421,7 +424,7 @@ export default function ItemView({
               </button>
             </>
           )}
-          {item.type === 'image' && (item.data as Partial<ImageData>).url && (
+          {(item.type === 'image' || item.type === 'video') && (item.data as Partial<ImageData>).url && (
             <button
               onPointerDown={(e) => e.stopPropagation()}
               onClick={(e) => {
@@ -429,7 +432,7 @@ export default function ItemView({
                 const url = (item.data as Partial<ImageData>).url;
                 if (url) void downloadImage(url);
               }}
-              title="Download image"
+              title={item.type === 'video' ? 'Download video' : 'Download image'}
               className="w-[26px] h-[26px] rounded-full bg-white text-ink shadow ring-1 ring-ink/10 flex items-center justify-center"
             >
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -439,7 +442,7 @@ export default function ItemView({
               </svg>
             </button>
           )}
-          {(item.type === 'image' || item.type === 'link') && onSendToStorage && (
+          {(item.type === 'image' || item.type === 'link' || item.type === 'video') && onSendToStorage && (
             <button
               onPointerDown={(e) => e.stopPropagation()}
               onClick={(e) => { e.stopPropagation(); onSendToStorage(item.id); }}
@@ -502,10 +505,11 @@ export default function ItemView({
         </>
       )}
 
-      {ctxMenu && item.type === 'image' && (
+      {ctxMenu && (item.type === 'image' || item.type === 'video') && (
         <ImageContextMenu
           x={ctxMenu.x}
           y={ctxMenu.y}
+          kind={item.type}
           url={(item.data as Partial<ImageData>).url ?? ''}
           canSendToStorage={!!onSendToStorage}
           onClose={() => setCtxMenu(null)}
@@ -616,9 +620,10 @@ async function copyImageToClipboard(url: string): Promise<boolean> {
 }
 
 function ImageContextMenu({
-  x, y, url, canSendToStorage, onClose, onSendToStorage, onDelete,
+  x, y, url, kind = 'image', canSendToStorage, onClose, onSendToStorage, onDelete,
 }: {
   x: number; y: number; url: string;
+  kind?: 'image' | 'video';
   canSendToStorage: boolean;
   onClose: () => void;
   onSendToStorage?: () => void;
@@ -651,7 +656,7 @@ function ImageContextMenu({
 
   const items: Array<{ label: string; icon: ReactNode; action: () => void | Promise<void>; danger?: boolean; disabled?: boolean }> = [
     {
-      label: 'Download image',
+      label: kind === 'video' ? 'Download video' : 'Download image',
       icon: (
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
@@ -661,7 +666,7 @@ function ImageContextMenu({
       ),
       action: () => downloadImage(url),
     },
-    {
+    ...(kind === 'video' ? [] : [{
       label: 'Copy image',
       icon: (
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -676,9 +681,9 @@ function ImageContextMenu({
           if (!fallback) alert('Could not copy image.');
         }
       },
-    },
+    }]),
     {
-      label: 'Copy image URL',
+      label: kind === 'video' ? 'Copy video URL' : 'Copy image URL',
       icon: (
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           <path d="M10 13a5 5 0 0 0 7.07 0l3-3a5 5 0 0 0-7.07-7.07l-1.5 1.5" />
@@ -1386,6 +1391,47 @@ function ImageBox({
         />
       )}
     </div>
+  );
+}
+
+// ── Video item ──────────────────────────────────────────────────────────────
+function VideoBox({ item, selected }: { item: BaseItem; selected: boolean }) {
+  const d = item.data as Partial<VideoData>;
+  const url = d.url ?? null;
+  const boxShadow = selected
+    ? '0 0 0 2.5px #D97435, 0 8px 28px rgba(26,21,16,0.13)'
+    : '0 2px 10px rgba(26,21,16,0.09)';
+
+  if (!url) {
+    return (
+      <div
+        className="w-full h-full rounded-2xl flex flex-col items-center justify-center gap-2 text-ink/50"
+        style={{
+          background: 'linear-gradient(135deg, rgba(26,21,16,0.04), rgba(232,184,48,0.10))',
+          border: '2px dashed rgba(26,21,16,0.14)',
+          boxShadow: selected ? '0 0 0 2.5px #D97435' : 'none',
+        }}
+      >
+        <VideoIcon size={26} />
+        <span className="text-[11px]">Drop a video file</span>
+      </div>
+    );
+  }
+
+  return (
+    <video
+      key={url}
+      src={url}
+      controls
+      playsInline
+      preload="metadata"
+      // A drag on the native controls (scrubbing, volume) shouldn't move the
+      // item — canDragFrom() already skips elements matching this attribute.
+      data-no-item-drag
+      className="w-full h-full rounded-2xl bg-black"
+      style={{ boxShadow }}
+      onPointerDown={(e) => e.stopPropagation()}
+    />
   );
 }
 
