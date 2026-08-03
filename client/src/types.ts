@@ -1,4 +1,4 @@
-export type ItemType = 'sticky' | 'image' | 'link' | 'board' | 'document' | 'sketch';
+export type ItemType = 'sticky' | 'image' | 'link' | 'board' | 'document' | 'sketch' | 'video';
 
 export interface BaseItem {
   id: string;
@@ -13,6 +13,7 @@ export interface BaseItem {
 
 export interface StickyData { text: string; color: string; fontSize?: number; bold?: boolean; }
 export interface ImageData { url: string; }
+export interface VideoData { url: string; }
 export interface LinkData { url: string; title: string; fontSize?: number; bold?: boolean; }
 export interface BoardRefData {
   boardId: string;

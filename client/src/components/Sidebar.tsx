@@ -4,7 +4,7 @@ import type { BaseItem } from '../types';
 import { api } from '../api';
 import {
   StickyIcon, LinkIcon, BoardIcon, ImageIcon, TextIcon, DocumentIcon,
-  SettingsIcon, CameraIcon, PenIcon,
+  SettingsIcon, CameraIcon, PenIcon, VideoIcon,
 } from './icons';
 import Tooltip from './Tooltip';
 
@@ -93,6 +93,7 @@ function NavBtn({ Icon, label, hint, dragData, onClick }: NavBtnProps) {
 
 export default function Sidebar({ roomCode, onAdd, onRefresh, onOpenSettings, onOpenTutorial, onOpenCameraScan, isDrawMode, onActivateMove }: Props) {
   const fileRef = useRef<HTMLInputElement>(null);
+  const videoFileRef = useRef<HTMLInputElement>(null);
 
   function addItem(tmpl: ItemTemplate) {
     if (isDrawMode && onActivateMove) onActivateMove();
@@ -161,6 +162,16 @@ export default function Sidebar({ roomCode, onAdd, onRefresh, onOpenSettings, on
       action: () => fileRef.current?.click(),
     },
     {
+      label: 'Video',
+      hint: 'Tap to upload or drag a placeholder',
+      Icon: VideoIcon,
+      // Drag: drop an empty video placeholder where the cursor is.
+      dragData: JSON.stringify(template({ type: 'video', w: 320, h: 180, data: { url: '' } })),
+      // Tap: open the file picker — selected file is uploaded and added to
+      // the canvas centre via onVideoFile below.
+      action: () => videoFileRef.current?.click(),
+    },
+    {
       label: 'Link',
       hint: 'Drag or tap to add a URL card',
       Icon: LinkIcon,
@@ -207,6 +218,18 @@ export default function Sidebar({ roomCode, onAdd, onRefresh, onOpenSettings, on
     }
   }
 
+  async function onVideoFile(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const { url } = await api.uploadVideo(file);
+      onAdd(template({ type: 'video', w: 320, h: 180, data: { url } }));
+    } catch (err) {
+      alert('Video upload failed: ' + (err as Error).message);
+    }
+  }
+
   return (
     <aside className="w-14 shrink-0 h-full flex flex-col bg-paper border-r border-ink/10 items-center z-10">
       {/* Logo */}
@@ -235,6 +258,13 @@ export default function Sidebar({ roomCode, onAdd, onRefresh, onOpenSettings, on
           accept="image/*"
           className="hidden"
           onChange={onFile}
+        />
+        <input
+          ref={videoFileRef}
+          type="file"
+          accept="video/*"
+          className="hidden"
+          onChange={onVideoFile}
         />
       </div>
 
