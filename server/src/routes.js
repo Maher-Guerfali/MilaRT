@@ -106,6 +106,15 @@ export function makeRoutes({ uploadDir }) {
     },
   });
 
+  const uploadVideo = multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: 100 * 1024 * 1024 }, // 100MB
+    fileFilter: (_req, file, cb) => {
+      if (!file.mimetype.startsWith('video/')) return cb(new Error('Only videos allowed'));
+      cb(null, true);
+    },
+  });
+
   const r = Router();
 
   // Create a new room. The user-supplied name is BOTH the human display
@@ -264,6 +273,26 @@ export function makeRoutes({ uploadDir }) {
       res.json({ url });
     } catch (err) {
       console.error('[upload-pdf] failed:', err);
+      res.status(500).json({ error: 'upload_failed', detail: err.message });
+    }
+  });
+
+  // Upload a video; returns a public URL the client can drop into a video item.
+  r.post('/upload-video', uploadVideo.single('file'), async (req, res) => {
+    if (!req.file) return res.status(400).json({ error: 'no_file' });
+    const ext = path.extname(req.file.originalname || '').toLowerCase().slice(0, 8) || '.mp4';
+    const filename = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}${ext}`;
+    try {
+      const { url } = await storageUpload({
+        buffer: req.file.buffer,
+        filename,
+        mimetype: req.file.mimetype || 'video/mp4',
+        localDir: uploadDir,
+      });
+      console.log(`[upload-video] mode=${STORAGE_MODE} -> ${url}`);
+      res.json({ url });
+    } catch (err) {
+      console.error('[upload-video] failed:', err);
       res.status(500).json({ error: 'upload_failed', detail: err.message });
     }
   });

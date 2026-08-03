@@ -65,6 +65,14 @@ export const api = {
     return res.json();
   },
 
+  uploadVideo: async (file: File | Blob): Promise<{ url: string }> => {
+    const fd = new FormData();
+    fd.append('file', file);
+    const res = await fetch('/api/upload-video', { method: 'POST', body: fd });
+    if (!res.ok) throw new Error(`upload failed: ${res.status}`);
+    return res.json();
+  },
+
   sendFeedback: (text: string) =>
     req<{ ok: true }>('/api/feedback', {
       method: 'POST',

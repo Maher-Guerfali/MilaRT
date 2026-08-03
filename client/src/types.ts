@@ -1,4 +1,4 @@
-export type ItemType = 'sticky' | 'image' | 'link' | 'board' | 'document' | 'pdf' | 'sketch';
+export type ItemType = 'sticky' | 'image' | 'link' | 'board' | 'document' | 'pdf' | 'sketch' | 'video';
 
 export interface BaseItem {
   id: string;
@@ -18,6 +18,7 @@ export interface ImageData {
   // Filled automatically the first time the photo is added (see BoardPage).
   caption?: string;
 }
+export interface VideoData { url: string; }
 export interface LinkData { url: string; title: string; fontSize?: number; bold?: boolean; }
 export interface BoardRefData {
   boardId: string;

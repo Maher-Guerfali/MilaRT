@@ -395,6 +395,19 @@ const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(props, ref) {
     });
   }
 
+  function placeVideoNow(url: string, cx: number, cy: number, defaultW = 320, defaultH = 180) {
+    onAdd({
+      id: nanoid(10),
+      type: 'video',
+      x: cx - defaultW / 2,
+      y: cy - defaultH / 2,
+      w: defaultW,
+      h: defaultH,
+      z: 0,
+      data: { url },
+    });
+  }
+
   async function onDrop(e: React.DragEvent) {
     e.preventDefault();
     setDragOver(false);
@@ -429,7 +442,8 @@ const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(props, ref) {
     const allFiles = Array.from(e.dataTransfer.files) as File[];
     const imgFiles = allFiles.filter((f) => f.type.startsWith('image/'));
     const pdfFiles = allFiles.filter((f) => f.type === 'application/pdf');
-    if (!imgFiles.length && !pdfFiles.length) return;
+    const videoFiles = allFiles.filter((f) => f.type.startsWith('video/'));
+    if (!imgFiles.length && !pdfFiles.length && !videoFiles.length) return;
     const start = toWorld(e.clientX, e.clientY);
     let off = 0;
     for (const file of imgFiles) {
@@ -456,6 +470,15 @@ const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(props, ref) {
         off += 30;
       } catch (err) {
         alert('PDF upload failed: ' + (err as Error).message);
+      }
+    }
+    for (const file of videoFiles) {
+      try {
+        const { url } = await api.uploadVideo(file);
+        placeVideoNow(url, start.x + off, start.y + off);
+        off += 30;
+      } catch (err) {
+        alert('Video upload failed: ' + (err as Error).message);
       }
     }
   }

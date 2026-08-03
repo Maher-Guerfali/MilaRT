@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import type { BaseItem, StickyData, ImageData, LinkData, BoardRefData, DocumentData, PdfData, SketchData, Stroke } from '../types';
+import type { BaseItem, StickyData, ImageData, VideoData, LinkData, BoardRefData, DocumentData, PdfData, SketchData, Stroke } from '../types';
 import { api } from '../api';
 import { GripIcon, TrashIcon, BoardIcon, CameraIcon, LinkIcon, ImageIcon, DocumentIcon, PdfIcon, DownloadIcon, PenIcon } from './icons';
 
@@ -374,6 +374,9 @@ export default function ItemView({
       {item.type === 'image' && (
         <ImageBox item={item} selected={selected} strokes={strokes} view={view} liveFrame={liveFrame} onUpdate={onUpdate} />
       )}
+      {item.type === 'video' && (
+        <VideoBox item={item} selected={selected} />
+      )}
       {item.type === 'link' && (
         <TextOrLink item={item} selected={selected} editing={editing} liveTextScale={liveTextScale} onDoneEditing={() => setEditing(false)} onUpdate={onUpdate} />
       )}
@@ -507,7 +510,7 @@ export default function ItemView({
               </button>
             </>
           )}
-          {(item.type === 'image' || item.type === 'link') && onSendToStorage && (
+          {(item.type === 'image' || item.type === 'link' || item.type === 'video') && onSendToStorage && (
             <button
               onPointerDown={(e) => e.stopPropagation()}
               onClick={(e) => { e.stopPropagation(); onSendToStorage(item.id); }}
@@ -1453,6 +1456,44 @@ function ImageBox({
           onDelete={deleteVersion}
         />
       )}
+    </div>
+  );
+}
+
+function VideoBox({ item, selected }: { item: BaseItem; selected: boolean }) {
+  const d = item.data as Partial<VideoData>;
+  const url = d.url;
+
+  if (!url) {
+    return (
+      <div
+        className="w-full h-full rounded-2xl flex flex-col items-center justify-center gap-2 text-ink/50"
+        style={{
+          background: 'rgba(26,21,16,0.04)',
+          boxShadow: selected ? '0 0 0 2.5px #D97435' : '0 2px 10px rgba(26,21,16,0.09)',
+        }}
+      >
+        <span className="text-[11px]">No video</span>
+      </div>
+    );
+  }
+
+  return (
+    <div
+      className="w-full h-full rounded-2xl overflow-hidden"
+      style={{
+        boxShadow: selected ? '0 0 0 2.5px #D97435, 0 8px 28px rgba(26,21,16,0.13)' : '0 2px 10px rgba(26,21,16,0.09)',
+        background: '#000',
+      }}
+      data-no-item-drag
+    >
+      <video
+        src={url}
+        className="w-full h-full block"
+        controls
+        playsInline
+        preload="metadata"
+      />
     </div>
   );
 }

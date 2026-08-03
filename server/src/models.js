@@ -8,7 +8,7 @@ const ItemSchema = new Schema(
     type: {
       type: String,
       // 'handwriting' kept here for back-compat with any existing data; not used by new clients.
-      enum: ['sticky', 'image', 'link', 'board', 'handwriting', 'document', 'sketch', 'pdf'],
+      enum: ['sticky', 'image', 'link', 'board', 'handwriting', 'document', 'sketch', 'pdf', 'video'],
       required: true,
     },
     x: { type: Number, default: 0 },
