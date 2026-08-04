@@ -53,7 +53,10 @@ export const api = {
     const fd = new FormData();
     fd.append('file', file);
     const res = await fetch('/api/upload', { method: 'POST', body: fd });
-    if (!res.ok) throw new Error(`upload failed: ${res.status}`);
+    if (!res.ok) {
+      const text = await res.text().catch(() => '');
+      throw new Error(`upload failed: ${res.status} ${text}`);
+    }
     return res.json();
   },
 
@@ -61,7 +64,10 @@ export const api = {
     const fd = new FormData();
     fd.append('file', file);
     const res = await fetch('/api/upload/pdf', { method: 'POST', body: fd });
-    if (!res.ok) throw new Error(`PDF upload failed: ${res.status}`);
+    if (!res.ok) {
+      const text = await res.text().catch(() => '');
+      throw new Error(`PDF upload failed: ${res.status} ${text}`);
+    }
     return res.json();
   },
 
@@ -69,7 +75,10 @@ export const api = {
     const fd = new FormData();
     fd.append('file', file);
     const res = await fetch('/api/upload-video', { method: 'POST', body: fd });
-    if (!res.ok) throw new Error(`upload failed: ${res.status}`);
+    if (!res.ok) {
+      const text = await res.text().catch(() => '');
+      throw new Error(`upload failed: ${res.status} ${text}`);
+    }
     return res.json();
   },
 
