@@ -3,12 +3,14 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 const MAX_HISTORY = 60;
 const COALESCE_MS = 600;
 
-export interface UndoControls {
+export interface UndoControls<T> {
   undo: () => void;
   redo: () => void;
   canUndo: boolean;
   canRedo: boolean;
-  reset: () => void;
+  /** Clear history and treat `snapshot` (the freshly loaded state) as the
+   *  new baseline. The next change to `current` is absorbed, not recorded. */
+  reset: (snapshot: T) => void;
 }
 
 // Wrap an externally-owned `current` snapshot with undo/redo. The hook
@@ -21,7 +23,7 @@ export interface UndoControls {
 export function useHistory<T>(
   current: T,
   apply: (snapshot: T) => void,
-): UndoControls {
+): UndoControls<T> {
   const past = useRef<T[]>([]);
   const future = useRef<T[]>([]);
   const prev = useRef<T>(current);
@@ -74,16 +76,17 @@ export function useHistory<T>(
     rerender();
   }, [apply, rerender]);
 
-  const reset = useCallback(() => {
+  const reset = useCallback((snapshot: T) => {
     past.current = [];
     future.current = [];
-    prev.current = current;
+    prev.current = snapshot;
     lastPushAt.current = 0;
     initialized.current = true;
+    // The caller is about to push `snapshot` into `current` (e.g. after
+    // loading a different board). Don't record the previous board's state
+    // as an undo step — undoing would paste it into the new board.
+    skipNext.current = true;
     rerender();
-    // current intentionally not in deps — reset() is only used after a
-    // fresh load() and the caller will pass the latest value.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rerender]);
 
   return {

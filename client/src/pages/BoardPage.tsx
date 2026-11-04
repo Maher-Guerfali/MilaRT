@@ -136,11 +136,17 @@ export default function BoardPage() {
     return () => window.removeEventListener('keydown', onKey);
   }, [history]);
 
+  const savedRef = useRef<string>('');
   const historyResetRef = useRef(history.reset);
   historyResetRef.current = history.reset;
 
+  // Guards against out-of-order responses when hopping between boards
+  // quickly: only the most recent load may apply its result.
+  const loadSeqRef = useRef(0);
+
   const load = useCallback(async () => {
     if (!code) return;
+    const seq = ++loadSeqRef.current;
     setLoading(true); setErr(null);
     try {
       let targetId = boardId;
@@ -150,16 +156,18 @@ export default function BoardPage() {
         return;
       }
       const b = await api.getBoard(targetId);
-      historyResetRef.current();
+      if (seq !== loadSeqRef.current) return;
+      historyResetRef.current({ items: b.items, strokes: b.strokes || [], name: b.name });
+      savedRef.current = JSON.stringify({ items: b.items, strokes: b.strokes || [], name: b.name });
       setBoard(b);
       setItems(b.items);
       setStrokes(b.strokes || []);
       setName(b.name);
       setLastSavedAt(new Date(b.updatedAt));
     } catch (e) {
-      setErr((e as Error).message);
+      if (seq === loadSeqRef.current) setErr((e as Error).message);
     } finally {
-      setLoading(false);
+      if (seq === loadSeqRef.current) setLoading(false);
     }
   }, [code, boardId, nav]);
 
@@ -174,7 +182,6 @@ export default function BoardPage() {
     } catch { /* storage blocked */ }
   }, []);
 
-  const savedRef = useRef<string>('');
   useEffect(() => {
     if (!board) return;
     const s = JSON.stringify({ items, strokes, name });
@@ -420,6 +427,16 @@ export default function BoardPage() {
       setItems(updated);
       await api.saveBoard(board._id, updated, strokes, name);
       savedRef.current = JSON.stringify({ items: updated, strokes, name });
+    } else {
+      // Flush any pending (debounced) edits on this board before leaving,
+      // otherwise the timer is cancelled once the child board loads.
+      const s = JSON.stringify({ items, strokes, name });
+      if (s !== savedRef.current) {
+        try {
+          await api.saveBoard(board._id, items, strokes, name);
+          savedRef.current = s;
+        } catch { /* autosave will report errors */ }
+      }
     }
     nav(`/r/${code}/b/${bid}`);
   }
