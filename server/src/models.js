@@ -50,6 +50,13 @@ const RoomSchema = new Schema(
     // Room-wide "Storage" drawer — items live here independently of any
     // board so they can be dragged from one board into another.
     storage: { type: [ItemSchema], default: [] },
+    // Set only on password-protected rooms. Never selected by default, so it
+    // can't leak through a route that returns the room. See roomLock.js.
+    lock: {
+      type: new Schema({ salt: String, hash: String, key: String }, { _id: false }),
+      default: undefined,
+      select: false,
+    },
   },
   { timestamps: true }
 );

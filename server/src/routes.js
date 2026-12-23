@@ -6,6 +6,11 @@ import { customAlphabet } from 'nanoid';
 import potrace from 'potrace';
 import { Room, Board, Feedback } from './models.js';
 import { uploadImage as storageUpload, STORAGE_MODE } from './storage.js';
+import { reconnectRoom } from './realtime.js';
+import {
+  MIN_PASSWORD, MAX_PASSWORD, isUsablePassword, makeLock, passwordMatches, getLock,
+  mayEnter, grantCookie, clearCookie, mayGuess, forgetGuesses,
+} from './roomLock.js';
 
 // ── Helpers shared by export / import routes ───────────────────────────
 
@@ -74,8 +79,8 @@ function slugify(s) {
 
 // Case-insensitive room lookup so old random codes (uppercase) and new
 // user-named slugs (lowercase) both resolve.
-async function findRoomByAnyCase(raw) {
-  const t = (raw || '').trim();
+export async function findRoomByAnyCase(raw) {
+  const t = typeof raw === 'string' ? raw.trim() : '';
   if (!t) return null;
   return Room.findOne({ code: { $in: [t, t.toLowerCase(), t.toUpperCase()] } });
 }
@@ -117,6 +122,83 @@ export function makeRoutes({ uploadDir }) {
 
   const r = Router();
 
+  // ── Room passwords ─────────────────────────────────────────────────
+  // Every route with :code (a room) or :id (a board) passes through these two
+  // hooks first, so a new route is protected without having to remember it.
+  // Routes that name a room in the body must call mayEnter() themselves.
+  const askForPassword = (res) => res.status(401).json({ error: 'password_required' });
+
+  r.param('code', async (req, res, next, code) => {
+    try {
+      const room = await findRoomByAnyCase(code);
+      if (!room) return res.status(404).json({ error: 'not_found' });
+      if (!(await mayEnter(req.headers.cookie, room._id))) return askForPassword(res);
+      next();
+    } catch (err) { next(err); }
+  });
+
+  r.param('id', async (req, res, next, id) => {
+    try {
+      if (!/^[0-9a-f]{24}$/i.test(id)) return res.status(404).json({ error: 'not_found' });
+      const board = await Board.findById(id).select('roomId').lean();
+      if (!board) return res.status(404).json({ error: 'not_found' });
+      if (!(await mayEnter(req.headers.cookie, board.roomId))) return askForPassword(res);
+      next();
+    } catch (err) { next(err); }
+  });
+
+  // Enter a protected room. Body: { code, password }
+  r.post('/unlock', async (req, res, next) => {
+    try {
+      const room = await findRoomByAnyCase(req.body?.code);
+      if (!room) return res.status(404).json({ error: 'not_found' });
+      const lock = await getLock(room._id);
+      if (lock) {
+        if (!mayGuess(req, room._id)) return res.status(429).json({ error: 'too_many_attempts' });
+        if (!(await passwordMatches(lock, req.body?.password))) {
+          return res.status(403).json({ error: 'wrong_password' });
+        }
+        forgetGuesses(req, room._id);
+        grantCookie(req, res, room._id, lock);
+      }
+      res.json({ ok: true, code: room.code });
+    } catch (err) { next(err); }
+  });
+
+  // Set, change or remove a room's password.
+  // Body: { password: string | null, currentPassword?: string }
+  // The current password is needed even when already inside, so a borrowed
+  // or shared browser can't be used to lock the others out.
+  r.put('/rooms/:code/password', async (req, res, next) => {
+    try {
+      const room = await findRoomByAnyCase(req.params.code);
+      const { password, currentPassword } = req.body || {};
+      if (password !== null && !isUsablePassword(password)) {
+        return res.status(400).json({ error: 'bad_password', min: MIN_PASSWORD, max: MAX_PASSWORD });
+      }
+      const lock = await getLock(room._id);
+      if (lock) {
+        if (!mayGuess(req, room._id)) return res.status(429).json({ error: 'too_many_attempts' });
+        if (!(await passwordMatches(lock, currentPassword))) {
+          return res.status(403).json({ error: 'wrong_password' });
+        }
+        forgetGuesses(req, room._id);
+      }
+      const newLock = password === null ? null : await makeLock(password);
+      // Only applies if the lock is still the one checked above, so two people
+      // setting a first password at once can't silently overwrite each other.
+      const result = await Room.updateOne(
+        { _id: room._id, 'lock.hash': lock ? lock.hash : { $exists: false } },
+        newLock ? { $set: { lock: newLock } } : { $unset: { lock: 1 } },
+      );
+      if (!result.matchedCount) return res.status(409).json({ error: 'changed_meanwhile' });
+      if (newLock) grantCookie(req, res, room._id, newLock);
+      else clearCookie(req, res, room._id);
+      res.json({ ok: true, locked: !!newLock });
+      if (newLock) reconnectRoom(room.code);
+    } catch (err) { next(err); }
+  });
+
   // Create a new room. The user-supplied name is BOTH the human display
   // name (kept as-typed) AND the slugified room code (lowercase, URL-safe).
   // If no name is given, fall back to a 6-char random slug.
@@ -152,6 +234,7 @@ export function makeRoutes({ uploadDir }) {
       code: room.code,
       name: room.name,
       rootBoardId: room.rootBoardId,
+      locked: !!(await getLock(room._id)),
     });
   });
 
@@ -175,7 +258,7 @@ export function makeRoutes({ uploadDir }) {
   });
 
   // Delete a room and every board (and its items + strokes) that belongs to it.
-  // Anyone with the room code can do this — same trust model as editing.
+  // Anyone who can enter the room can do this — same trust model as editing.
   r.delete('/rooms/:code', async (req, res) => {
     const room = await findRoomByAnyCase(req.params.code);
     if (!room) return res.status(404).json({ error: 'not_found' });
@@ -189,6 +272,7 @@ export function makeRoutes({ uploadDir }) {
     const { roomCode, parentBoardId, name } = req.body || {};
     const room = await findRoomByAnyCase(roomCode);
     if (!room) return res.status(404).json({ error: 'room_not_found' });
+    if (!(await mayEnter(req.headers.cookie, room._id))) return askForPassword(res);
     const parent = await Board.findOne({ _id: parentBoardId, roomId: room._id });
     if (!parent) return res.status(404).json({ error: 'parent_not_found' });
     const board = await Board.create({

@@ -28,6 +28,8 @@ console.log('[boot] CLIENT_DIST  =', CLIENT_DIST, fs.existsSync(CLIENT_DIST) ? '
 console.log('[boot] CLIENT_INDEX =', CLIENT_INDEX, fs.existsSync(CLIENT_INDEX) ? '(exists)' : '(MISSING)');
 
 const app = express();
+// One proxy in front of us (Railway): gives the visitor's real IP and https flag.
+app.set('trust proxy', 1);
 app.use(cors());
 // Generous limit: portable exports embed images as base64 (can be 30–50 MB).
 app.use(express.json({ limit: '60mb' }));
@@ -39,8 +41,9 @@ app.get('/api/health', (_req, res) => res.json({ ok: true }));
 
 // Diagnostic — shows what paths the server resolved to. Safe to leave enabled.
 app.get('/api/_debug', (_req, res) => {
-  let uploadContents = null;
-  try { uploadContents = fs.existsSync(UPLOAD_DIR) ? fs.readdirSync(UPLOAD_DIR).slice(0, 50) : null; } catch (e) { uploadContents = `error: ${e.message}`; }
+  // Count only: file names would let anyone open files from protected rooms.
+  let uploadCount = null;
+  try { uploadCount = fs.existsSync(UPLOAD_DIR) ? fs.readdirSync(UPLOAD_DIR).length : null; } catch { /* unreadable */ }
   res.json({
     nodeEnv: process.env.NODE_ENV,
     cwd: process.cwd(),
@@ -50,7 +53,7 @@ app.get('/api/_debug', (_req, res) => {
       bucket: process.env.SUPABASE_BUCKET || 'images',
       supabaseConfigured: !!(process.env.SUPABASE_URL && (process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_KEY)),
     },
-    uploadDir: { path: UPLOAD_DIR, exists: fs.existsSync(UPLOAD_DIR), contents: uploadContents },
+    uploadDir: { path: UPLOAD_DIR, exists: fs.existsSync(UPLOAD_DIR), files: uploadCount },
     clientDist: { path: CLIENT_DIST, exists: fs.existsSync(CLIENT_DIST) },
     clientIndex: { path: CLIENT_INDEX, exists: fs.existsSync(CLIENT_INDEX) },
     distContents: fs.existsSync(CLIENT_DIST) ? fs.readdirSync(CLIENT_DIST) : null,

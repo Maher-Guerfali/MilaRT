@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { nanoid } from 'nanoid';
-import { api } from '../api';
+import { api, errorStatus } from '../api';
+import { RoomLockScreen } from '../components/RoomPassword';
 import type { Board, BaseItem, BoardRefData, Stroke, AIOperation, MindMapPosition } from '../types';
 import Canvas, { type CanvasHandle } from '../components/Canvas';
 import MindMap from '../components/MindMap';
@@ -53,6 +54,8 @@ export default function BoardPage() {
   const [name, setName] = useState('');
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState<string | null>(null);
+  // The server wants this room's password (on opening, or because it was just set).
+  const [locked, setLocked] = useState(false);
   const [saving, setSaving] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [, setLastSavedAt] = useState<Date | null>(null);
 
@@ -80,7 +83,8 @@ export default function BoardPage() {
 
   // ── Live presence (other people's cursors in this room) ────────────
   const [identity, setIdentity] = useState<Identity | null>(() => loadIdentity());
-  const { peers, sendCursor } = usePresence(code, identity);
+  // Joined only once the board is open: before that the server would refuse us.
+  const { peers, sendCursor } = usePresence(board && !locked ? code : undefined, identity);
   const canvasRef = useRef<CanvasHandle>(null);
 
   // ── AI assistant state ─────────────────────────────────────────────
@@ -222,7 +226,8 @@ export default function BoardPage() {
       setName(b.name);
       setLastSavedAt(new Date(b.updatedAt));
     } catch (e) {
-      setErr((e as Error).message);
+      if (errorStatus(e) === 401) { setBoard(null); setLocked(true); }
+      else setErr((e as Error).message);
     } finally {
       setLoading(false);
     }
@@ -241,7 +246,7 @@ export default function BoardPage() {
 
   const savedRef = useRef<string>('');
   useEffect(() => {
-    if (!board) return;
+    if (!board || locked) return;
     const s = JSON.stringify({ items, strokes, name });
     const initial = JSON.stringify({
       items: board.items,
@@ -260,12 +265,13 @@ export default function BoardPage() {
         savedRef.current = s;
         setSaving('saved');
         setLastSavedAt(new Date(res.updatedAt));
-      } catch {
+      } catch (e) {
         setSaving('error');
+        if (errorStatus(e) === 401) setLocked(true);
       }
     }, 1500);
     return () => clearTimeout(t);
-  }, [items, strokes, name, board]);
+  }, [items, strokes, name, board, locked]);
 
   function addItem(item: BaseItem) {
     setItems((xs) => [...xs, { ...item, z: xs.length }]);
@@ -300,15 +306,16 @@ export default function BoardPage() {
   // ── Storage (room-level, shared across boards) ─────────────────────
   const [storedItems, setStoredItems] = useState<BaseItem[]>([]);
 
-  // Load room storage once we have a room code.
+  // Load room storage once the board is open (a protected room refuses it before).
+  const entered = !!board;
   useEffect(() => {
-    if (!code) return;
+    if (!code || !entered) return;
     let cancelled = false;
     api.getRoomStorage(code).then((res) => {
       if (!cancelled) setStoredItems(res.storage || []);
     }).catch(() => { /* ignore — empty drawer */ });
     return () => { cancelled = true; };
-  }, [code]);
+  }, [code, entered]);
 
   // Debounce-save room storage whenever it changes (after the initial load).
   const storageInitialRef = useRef(true);
@@ -512,6 +519,17 @@ export default function BoardPage() {
   }
 
   if (loading) return <div className="p-6 text-ink/50">Loading…</div>;
+  // Replaces the whole board, so nothing of it stays visible. If the room was
+  // locked while we were working, the edits are kept and saved after unlocking.
+  if (locked) {
+    return (
+      <RoomLockScreen
+        code={code!}
+        onUnlock={() => { setLocked(false); if (!board) load(); }}
+        onLeave={() => nav('/')}
+      />
+    );
+  }
   if (err || !board) return <div className="p-6 text-red-600">Error: {err ?? 'not found'}</div>;
 
   return (

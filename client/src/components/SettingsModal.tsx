@@ -6,6 +6,7 @@ import type {
   StickyData, LinkData, DocumentData, ImageData, SketchData, BoardRefData, PdfData,
 } from '../types';
 import { api } from '../api';
+import { RoomPasswordSettings } from './RoomPassword';
 import { CloseIcon, DownloadIcon, ArchiveIcon, UploadIcon, LogoutIcon } from './icons';
 
 // ── image-embedding helpers (module-level, no React deps) ─────────────
@@ -522,11 +523,11 @@ export default function SettingsModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4"
+      className="fixed inset-0 z-[210] bg-black/40 flex items-center justify-center p-4"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-md rounded-2xl bg-white shadow-xl"
+        className="w-full max-w-md max-h-full overflow-y-auto rounded-2xl bg-white shadow-xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between px-5 py-3 border-b border-black/5">
@@ -553,6 +554,8 @@ export default function SettingsModal({
               >Copy link</button>
             </div>
           </section>
+
+          <RoomPasswordSettings code={roomCode} />
 
           <section>
             <div className="text-xs uppercase tracking-wider text-ink/50 mb-2">Backup</div>

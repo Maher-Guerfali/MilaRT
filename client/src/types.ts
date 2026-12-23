@@ -63,6 +63,8 @@ export interface Room {
   code: string;
   name: string;
   rootBoardId: string;
+  /** True when the room has a password. */
+  locked?: boolean;
 }
 
 // ── Export / Import v2 ─────────────────────────────────────────────────

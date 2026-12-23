@@ -15,8 +15,18 @@
 // State is purely in-memory (cursors are ephemeral; nothing belongs in Mongo).
 // Per-socket state is held in `socket.data`.
 import { Server } from 'socket.io';
+import { Room } from './models.js';
+import { mayEnter } from './roomLock.js';
 
 const MAX_PEERS_PER_ROOM = 50;
+
+let server = null;
+
+/** Drop everyone's live connection to a room. The app reconnects
+ *  (usePresence.ts) and is checked again, so only people with the password get back in. */
+export function reconnectRoom(code) {
+  server?.in(String(code).toLowerCase()).disconnectSockets(true);
+}
 
 export function attachRealtime(httpServer) {
   const io = new Server(httpServer, {
@@ -26,6 +36,8 @@ export function attachRealtime(httpServer) {
     pingTimeout: 10000,
     maxHttpBufferSize: 1e5, // 100kB; cursors are <100 B so plenty of headroom
   });
+
+  server = io;
 
   // Index of room peers for cheap lookup. Map<roomCode, Map<socketId, peer>>
   const rooms = new Map();
@@ -39,7 +51,7 @@ export function attachRealtime(httpServer) {
   io.on('connection', (socket) => {
     socket.data.roomCode = null;
 
-    socket.on('init', (payload, ack) => {
+    socket.on('init', async (payload, ack) => {
       try {
         const roomCode = String(payload?.roomCode || '').trim().toLowerCase();
         const id = String(payload?.identity?.id || '').slice(0, 32);
@@ -51,6 +63,13 @@ export function attachRealtime(httpServer) {
           if (typeof ack === 'function') ack({ error: 'invalid_init' });
           return;
         }
+
+        const room = await Room.findOne({ code: { $in: [roomCode, roomCode.toUpperCase()] } }).select('_id').lean();
+        if (room && !(await mayEnter(socket.handshake.headers.cookie, room._id))) {
+          if (typeof ack === 'function') ack({ error: 'password_required' });
+          return;
+        }
+        if (!socket.connected) return; // left while we were checking
 
         const peers = getRoom(roomCode);
         if (peers.size >= MAX_PEERS_PER_ROOM) {

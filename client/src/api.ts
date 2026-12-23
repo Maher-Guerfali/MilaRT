@@ -12,7 +12,26 @@ async function req<T>(url: string, init?: RequestInit): Promise<T> {
   return res.json();
 }
 
+/** HTTP status of an error thrown by `req`, or 0 if the server wasn't reached. */
+export function errorStatus(e: unknown): number {
+  return Number(/^(\d{3}) /.exec((e as Error)?.message || '')?.[1] || 0);
+}
+
 export const api = {
+  /** Enter a password-protected room. The server answers with a cookie. */
+  unlockRoom: (code: string, password: string) =>
+    req<{ ok: true; code: string }>('/api/unlock', {
+      method: 'POST',
+      body: JSON.stringify({ code, password }),
+    }),
+
+  /** Set or change a room's password; `null` removes it. */
+  setRoomPassword: (code: string, password: string | null, currentPassword?: string) =>
+    req<{ ok: true; locked: boolean }>(`/api/rooms/${encodeURIComponent(code)}/password`, {
+      method: 'PUT',
+      body: JSON.stringify({ password, currentPassword }),
+    }),
+
   createRoom: (name?: string) =>
     req<Room>('/api/rooms', { method: 'POST', body: JSON.stringify({ name }) }),
 

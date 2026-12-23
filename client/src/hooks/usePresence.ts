@@ -65,7 +65,11 @@ export function usePresence(
       );
     });
 
-    socket.on('disconnect', () => {
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    socket.on('disconnect', (reason) => {
+      // The server drops everyone when a room's password changes, and
+      // Socket.IO doesn't reconnect from that by itself.
+      if (reason === 'io server disconnect') retry = setTimeout(() => socket.connect(), 800);
       setConnected(false);
       peersRef.current.clear();
       scheduleFlush();
@@ -90,6 +94,7 @@ export function usePresence(
     });
 
     return () => {
+      clearTimeout(retry);
       socket.emit('leave');
       socket.close();
       socketRef.current = null;

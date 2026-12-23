@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { api } from '../api';
+import { api, errorStatus } from '../api';
 import { loadIdentity, saveIdentity } from '../lib/identity';
 import {
   AuthNotConfiguredError,
@@ -60,7 +60,13 @@ export default function Landing() {
       const r = await api.getRoom(trimmedRoom);
       persistIdentity();
       nav(`/r/${r.code}`);
-    } catch {
+    } catch (e) {
+      if (errorStatus(e) === 401) {
+        // The room exists but has a password: its page asks for it.
+        persistIdentity();
+        nav(`/r/${encodeURIComponent(trimmedRoom)}`);
+        return;
+      }
       setErr(`No room called "${trimmedRoom}" — try Create to make it.`);
     } finally { setBusy(false); }
   }
